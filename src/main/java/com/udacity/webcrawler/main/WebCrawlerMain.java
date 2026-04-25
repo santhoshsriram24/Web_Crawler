@@ -1,20 +1,15 @@
 package com.udacity.webcrawler.main;
 
 import com.udacity.webcrawler.Crawler;
-import com.udacity.webcrawler.ParallelWebCrawler;
-import com.udacity.webcrawler.json.Configuration;
+import com.udacity.webcrawler.WebCrawlerModule;
+import com.udacity.webcrawler.json.CrawlerConfiguration;
 import com.udacity.webcrawler.json.ConfigurationLoader;
 import com.udacity.webcrawler.json.CrawlResult;
 import com.udacity.webcrawler.json.CrawlResultWriter;
-import com.udacity.webcrawler.parser.JsoupPageParserFactory;
-import com.udacity.webcrawler.parser.PageParserFactory;
+import com.google.inject.Guice;
+import com.google.inject.Injector;
 import com.udacity.webcrawler.profiler.Profiler;
-import com.udacity.webcrawler.profiler.ProfilerImpl;
 import java.nio.file.Path;
-import java.time.Clock;
-import java.util.concurrent.ForkJoinPool;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 public final class WebCrawlerMain {
   private WebCrawlerMain() {
@@ -25,21 +20,10 @@ public final class WebCrawlerMain {
       throw new IllegalArgumentException("Usage: WebCrawlerMain <config-file-path>");
     }
 
-    Configuration config = ConfigurationLoader.read(Path.of(args[0]));
-    PageParserFactory parserFactory = new JsoupPageParserFactory(
-        config.getIgnoredWords().stream().collect(Collectors.toSet()),
-        config.getParserTimeoutMillis());
-
-    Crawler crawler = new ParallelWebCrawler(
-        Clock.systemUTC(),
-        config.getTimeoutSeconds(),
-        config.getPopularWordCount(),
-        config.getMaxDepth(),
-        config.getIgnoredUrls().stream().map(Pattern::compile).collect(Collectors.toList()),
-        parserFactory,
-        new ForkJoinPool(Math.max(2, config.getThreadCount())));
-
-    Profiler profiler = new ProfilerImpl(Clock.systemUTC());
+    CrawlerConfiguration config = ConfigurationLoader.read(Path.of(args[0]));
+    Injector injector = Guice.createInjector(new WebCrawlerModule(config));
+    Crawler crawler = injector.getInstance(Crawler.class);
+    Profiler profiler = injector.getInstance(Profiler.class);
     Crawler profiledCrawler = profiler.wrap(Crawler.class, crawler);
 
     CrawlResult result = profiledCrawler.crawl(config.getStartPages());

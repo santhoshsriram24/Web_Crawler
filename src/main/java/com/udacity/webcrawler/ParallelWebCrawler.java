@@ -13,8 +13,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveAction;
 import java.util.regex.Pattern;
+import javax.inject.Inject;
+import javax.inject.Named;
 
 public class ParallelWebCrawler implements Crawler {
   private final Clock clock;
@@ -24,6 +27,25 @@ public class ParallelWebCrawler implements Crawler {
   private final List<Pattern> ignoredUrls;
   private final PageParserFactory pageParserFactory;
   private final ForkJoinPool pool;
+
+  @Inject
+  public ParallelWebCrawler(
+      Clock clock,
+      @Named("timeoutSeconds") int timeoutSeconds,
+      @Named("popularWordCount") int popularWordCount,
+      @Named("maxDepth") int maxDepth,
+      @Named("ignoredUrls") List<Pattern> ignoredUrls,
+      PageParserFactory pageParserFactory,
+      @Named("threadCount") int threadCount) {
+    this(
+        clock,
+        timeoutSeconds,
+        popularWordCount,
+        maxDepth,
+        ignoredUrls,
+        pageParserFactory,
+        new ForkJoinPool(Math.max(1, threadCount)));
+  }
 
   public ParallelWebCrawler(
       Clock clock,
@@ -54,8 +76,12 @@ public class ParallelWebCrawler implements Crawler {
       roots.add(new CrawlAction(url, maxDepth, deadline, visitedUrls, counts));
     }
 
+    List<ForkJoinTask<?>> tasks = new ArrayList<>(roots.size());
     for (CrawlAction root : roots) {
-      pool.invoke(root);
+      tasks.add(pool.submit(root));
+    }
+    for (ForkJoinTask<?> task : tasks) {
+      task.join();
     }
 
     return new CrawlResult(WordCounts.sort(counts, popularWordCount), visitedUrls.size());

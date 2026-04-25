@@ -12,6 +12,7 @@ public final class WordCounts {
   public static Map<String, Integer> sort(Map<String, Integer> wordCounts, int popularWordCount) {
     return wordCounts.entrySet().stream()
         .sorted(Map.Entry.<String, Integer>comparingByValue(Comparator.reverseOrder())
+        .thenComparing(entry -> entry.getKey().length())
             .thenComparing(Map.Entry.comparingByKey()))
         .limit(popularWordCount)
         .collect(Collectors.toMap(

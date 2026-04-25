@@ -1,56 +1,63 @@
 package com.udacity.webcrawler.json;
 
-import com.google.gson.Gson;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 public final class ConfigurationLoader {
-  private static final Gson GSON = new Gson();
+  private static final ObjectMapper MAPPER = new ObjectMapper()
+      .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
   private ConfigurationLoader() {
   }
 
-  public static Configuration read(Path path) {
+  public static CrawlerConfiguration read(Path path) {
     try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-      ConfigFile config = GSON.fromJson(reader, ConfigFile.class);
-      return new Configuration(
-          defaultList(config.startPages),
-          defaultList(config.ignoredUrls),
-          defaultList(config.ignoredWords),
-          defaultInt(config.maxDepth, 3),
-          defaultInt(config.timeoutSeconds, 3),
-          defaultInt(config.popularWordCount, 10),
-          defaultInt(config.threadCount, Math.max(2, Runtime.getRuntime().availableProcessors())),
-          defaultInt(config.parserTimeoutMillis, 3000),
-          config.profileOutputPath,
-          config.resultPath);
+      return read(reader);
     } catch (IOException e) {
       throw new IllegalStateException("Failed to read configuration from " + path, e);
     }
   }
 
-  private static List<String> defaultList(List<String> values) {
-    return values == null ? List.of() : List.copyOf(values);
+  public static CrawlerConfiguration read(Reader reader) {
+    try {
+      String json = readAll(reader);
+      if (!json.isEmpty() && json.charAt(0) == '\uFEFF') {
+        json = json.substring(1);
+      }
+      return MAPPER.readValue(new StringReader(json), CrawlerConfiguration.class);
+    } catch (IOException e) {
+      throw new IllegalStateException("Failed to parse crawler configuration", e);
+    }
   }
 
-  private static int defaultInt(Integer value, int defaultValue) {
-    return value == null ? defaultValue : value;
+  private static String readAll(Reader reader) throws IOException {
+    StringBuilder builder = new StringBuilder();
+    char[] buffer = new char[4096];
+    int read;
+    while ((read = reader.read(buffer)) != -1) {
+      builder.append(buffer, 0, read);
+    }
+    return builder.toString();
   }
 
-  private static final class ConfigFile {
-    private List<String> startPages;
-    private List<String> ignoredUrls;
-    private List<String> ignoredWords;
-    private Integer maxDepth;
-    private Integer timeoutSeconds;
-    private Integer popularWordCount;
-    private Integer threadCount;
-    private Integer parserTimeoutMillis;
-    private String profileOutputPath;
-    private String resultPath;
+  public static Configuration readLegacy(Path path) {
+    CrawlerConfiguration config = read(path);
+    return new Configuration(
+        config.getStartPages(),
+        config.getIgnoredUrls(),
+        config.getIgnoredWords(),
+        config.getMaxDepth(),
+        config.getTimeoutSeconds(),
+        config.getPopularWordCount(),
+        config.getThreadCount(),
+        config.getParserTimeoutMillis(),
+        config.getProfileOutputPath(),
+        config.getResultPath());
   }
 }

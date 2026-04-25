@@ -3,11 +3,13 @@ package com.udacity.webcrawler.profiler;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.time.Clock;
+import javax.inject.Inject;
 
 public final class ProfilerImpl implements Profiler {
   private final Clock clock;
   private final ProfilingState profilingState;
 
+  @Inject
   public ProfilerImpl(Clock clock) {
     this.clock = clock;
     this.profilingState = new ProfilingState();
